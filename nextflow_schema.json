@@ -236,7 +236,7 @@
                 "container": {
                     "type": "string",
                     "description": "Container image.",
-                    "default": "atpoint/atac_chip_preprocess:v1.2.0"
+                    "default": "atpoint/atac_chip_preprocess:v1.3.0"
                 },
                 "environment": {
                     "type": "string",
