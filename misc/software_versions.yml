@@ -4,15 +4,15 @@ Align:
   samblaster: '0.1.26'
   samtools: '1.16.1'
 Bigwigs:
-  bedGraphToBigWig: '4'
+  bedGraphToBigWig: '2.10'
   bedtools: '2.30.0'
 CatFastq:
-  cat: '8.30'
+  cat: '9.1'
 Chromsizes:
   samtools: '1.16.1'
 Cutsites:
   bedtools: '2.30.0'
-  bgzip: '1.16'
+  bgzip: '1.21'
 Fastqc:
   fastqc: '0.11.9'
 Filter:
@@ -22,7 +22,7 @@ Frips:
 Isizes:
   picard: '2.27.4-SNAPSHOT'
 Multiqc:
-  multiqc: '1.13'
+  multiqc: '1.32'
 Peaks:
   bedtools: '2.30.0'
   macs2: '2.2.7.1'
