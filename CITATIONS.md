@@ -28,4 +28,4 @@
 - [Bioconda](https://pubmed.ncbi.nlm.nih.gov/29967506/)
 - [Docker](https://dl.acm.org/doi/10.5555/2600239.2600241)
 - [Singularity](https://pubmed.ncbi.nlm.nih.gov/28494014/)
-- [Mambaforge](https://mamba.readthedocs.io/en/latest/installation.html)
+- [Mamba](https://mamba.readthedocs.io)

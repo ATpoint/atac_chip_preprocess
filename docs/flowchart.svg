@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1170 560" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Flowchart of atac_chip_preprocess">
+<rect x="1" y="1" width="1168" height="558" rx="14" fill="#ffffff" stroke="#d0d7de"/>
+<path d="M85 250H640" fill="none" stroke="#2a9d5c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 250H652Q670 250 670 232V118Q670 100 688 100H1080" fill="none" stroke="#d9782d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 250H1080" fill="none" stroke="#1f7fb8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M215 250V422Q215 440 233 440H1080" fill="none" stroke="#6a5acd" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M350 250V422Q350 440 368 440" fill="none" stroke="#6a5acd" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M485 250V422Q485 440 503 440" fill="none" stroke="#6a5acd" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M620 250V422Q620 440 638 440" fill="none" stroke="#6a5acd" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M940 250V422Q940 440 958 440" fill="none" stroke="#6a5acd" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="215" cy="250" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5" stroke-dasharray="4.2 3.4"/>
+<text x="215" y="213" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Merge</text>
+<text x="215" y="230" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">cat</text>
+<circle cx="350" cy="250" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5" stroke-dasharray="4.2 3.4"/>
+<text x="350" y="213" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Trim</text>
+<text x="350" y="230" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">fastp</text>
+<circle cx="485" cy="250" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="485" y="213" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Align</text>
+<text x="485" y="230" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">bowtie2, samblaster</text>
+<circle cx="620" cy="250" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="620" y="213" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Filter</text>
+<text x="620" y="230" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">samtools</text>
+<circle cx="735" cy="100" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="735" y="63" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Cutsites</text>
+<text x="735" y="80" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">bedtools</text>
+<circle cx="830" cy="100" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="830" y="63" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Peaks</text>
+<text x="830" y="80" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">macs2</text>
+<circle cx="940" cy="100" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="940" y="63" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">FRiP, bigwig</text>
+<text x="940" y="80" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">featureCounts, bedtools</text>
+<circle cx="830" cy="250" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="830" y="213" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Peaks</text>
+<text x="830" y="230" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">macs2</text>
+<circle cx="940" cy="250" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="940" y="213" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">FRiP, bigwig</text>
+<text x="940" y="230" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">featureCounts, bedtools</text>
+<circle cx="285" cy="440" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="285" y="471" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Read quality</text>
+<text x="285" y="488" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">FastQC</text>
+<circle cx="760" cy="440" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="760" y="471" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Insert sizes</text>
+<text x="760" y="488" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">picard</text>
+<circle cx="1010" cy="440" r="11" fill="#ffffff" stroke="#24292f" stroke-width="3.5"/>
+<text x="1010" y="471" font-size="15" font-weight="700" fill="#24292f" text-anchor="middle">Report</text>
+<text x="1010" y="488" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">MultiQC</text>
+<path d="M61 226h26l12 12v36h-38z" fill="#ffffff" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/><path d="M87 226v12h12" fill="none" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="80" y="261" font-size="11" font-weight="700" fill="#24292f" text-anchor="middle">CSV</text>
+<text x="80" y="292" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">samplesheet, fastq</text>
+<path d="M1076 76h26l12 12v36h-38z" fill="#ffffff" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/><path d="M1102 76v12h12" fill="none" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="1095" y="111" font-size="11" font-weight="700" fill="#24292f" text-anchor="middle">BED</text>
+<text x="1095" y="142" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">peaks, cutsites</text>
+<path d="M1076 226h26l12 12v36h-38z" fill="#ffffff" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/><path d="M1102 226v12h12" fill="none" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="1095" y="261" font-size="11" font-weight="700" fill="#24292f" text-anchor="middle">BED</text>
+<text x="1095" y="292" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">peaks</text>
+<path d="M1076 416h26l12 12v36h-38z" fill="#ffffff" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/><path d="M1102 416v12h12" fill="none" stroke="#24292f" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="1095" y="451" font-size="11" font-weight="700" fill="#24292f" text-anchor="middle">HTML</text>
+<text x="1095" y="482" font-size="13" font-weight="400" fill="#57606a" text-anchor="middle">report</text>
+<path d="M60 532h30" stroke="#2a9d5c" stroke-width="9" stroke-linecap="round"/>
+<text x="104" y="537" font-size="13" font-weight="400" fill="#24292f" text-anchor="start">All assays</text>
+<path d="M210 532h30" stroke="#d9782d" stroke-width="9" stroke-linecap="round"/>
+<text x="254" y="537" font-size="13" font-weight="400" fill="#24292f" text-anchor="start">ATAC-seq</text>
+<path d="M355 532h30" stroke="#1f7fb8" stroke-width="9" stroke-linecap="round"/>
+<text x="399" y="537" font-size="13" font-weight="400" fill="#24292f" text-anchor="start">ChIP-seq and others</text>
+<path d="M565 532h30" stroke="#6a5acd" stroke-width="9" stroke-linecap="round"/>
+<text x="609" y="537" font-size="13" font-weight="400" fill="#24292f" text-anchor="start">Quality control</text>
+<circle cx="758" cy="532" r="9" fill="#fff" stroke="#24292f" stroke-width="3" stroke-dasharray="3.6 2.9"/>
+<text x="776" y="537" font-size="13" font-weight="400" fill="#24292f" text-anchor="start">can be skipped or only if needed</text>
+</svg>
