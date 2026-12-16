@@ -34,6 +34,11 @@ Sample names must not be plain numbers and must only contain letters, digits and
 - removed `--min_nf_version`, the minimum version is in the manifest
 - added MIT license
 
+# v2.3
+- last version for Nextflow < 26.04
+- fix path to the hg38 blacklist for ATAC-seq
+- add resources for the bigwig process
+
 # v2.2
 - trim process will now always output fastp report regardless of `--keep_trim`
 - improve documentation

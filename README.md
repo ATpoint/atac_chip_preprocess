@@ -101,4 +101,4 @@ For ATAC-seq, peaks, FRiPs and bigwigs are based on the cutsites, which are the 
 
 See also: [changelog](CHANGELOG.md), [citations](CITATIONS.md), [blacklists](assets/BLACKLISTS.md), [license](LICENSE) (MIT)
 
-For Nextflow versions before 26.04 use `-r v2.2`.
+For Nextflow versions before 26.04 use `-r v2.3`.
