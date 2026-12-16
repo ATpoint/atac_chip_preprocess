@@ -5,3 +5,5 @@ work
 trace*
 cleanup.sh
 tests.sh
+.nf-test*
+atac_chip_preprocess_results

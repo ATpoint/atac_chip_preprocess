@@ -1,0 +1,121 @@
+name: Container
+
+# Builds a new container if the Dockerfile or the environment changes on dev:
+#   1. increase the version, for example v1.3.0 to v1.4.0
+#   2. build the image and run all tests with it
+#   3. only if that worked: push the image to Docker Hub and commit the new version
+#
+# Requires the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (read and write).
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - Dockerfile
+      - environment.yml
+
+permissions:
+  contents: write # commit the new version
+  actions: write  # start the CI afterwards
+
+# Never build two versions at the same time
+concurrency:
+  group: container
+
+jobs:
+
+  container:
+
+    runs-on: ubuntu-latest
+
+    env:
+      NXF_VER: '26.10.8'
+
+    steps:
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Get the next version
+        run: |
+          container=$(sed -n "s/^ *container *= '\(.*\)'/\1/p" nextflow.config)
+          image=${container%:*}
+          old=${container##*:}
+          if ! [[ "$old" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+            echo "Unexpected version: $old"
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]}
+          minor=${BASH_REMATCH[2]}
+
+          # Never overwrite a version that already exists
+          while true; do
+            minor=$((minor + 1))
+            new="v${major}.${minor}.0"
+            if result=$(docker manifest inspect "$image:$new" 2>&1); then
+              echo "$new already exists"
+            elif grep -qiE 'no such manifest|manifest unknown|not found' <<< "$result"; then
+              break
+            else
+              echo "Cannot check if $new exists: $result"
+              exit 1
+            fi
+          done
+
+          echo "$old -> $new"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "OLD=$old" >> "$GITHUB_ENV"
+          echo "NEW=$new" >> "$GITHUB_ENV"
+
+      - name: Set the new version
+        run: |
+          message=$(git log -1 --format='%s (%h)' -- Dockerfile environment.yml)
+          python3 .github/scripts/update_container.py "$IMAGE" "$OLD" "$NEW" "$message"
+          git diff
+
+      - name: Build
+        run: |
+          docker build --pull -t "$IMAGE:$NEW" .
+          docker images
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Nextflow and nf-test
+        run: |
+          wget -qO- get.nextflow.io | bash
+          curl -fsSL https://get.nf-test.com | bash -s 0.9.5
+          sudo mv nextflow nf-test /usr/local/bin/
+
+      # Uses the local image, as it has the name that is now in nextflow.config
+      - name: Test
+        run: nf-test test --profile +docker --verbose
+
+      - name: Push to Docker Hub
+        run: docker push "$IMAGE:$NEW"
+
+      - name: Commit the new version
+        run: |
+          git config user.name 'atpoint'
+          git config user.email 'atpoint@users.noreply.github.com'
+          git add nextflow.config nextflow_schema.json CONTAINERLOG.md
+          git commit -m "update container to $NEW"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      # Commits of an action do not start other actions, hence start the CI explicitly.
+      # It tests the image from Docker Hub and updates the example output.
+      - name: Start CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run CI.yml --ref "$GITHUB_REF_NAME"

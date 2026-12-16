@@ -1,0 +1,39 @@
+// The BAM file has 7 reads of 50bp, 2 of them on chr1: forward at 1001-1050, reverse at 2001-2050.
+// Each test uses peaks of 1bp, so that a shift of a single base is detected.
+
+nextflow_process {
+
+    name "Frips"
+    script "modules/frips.nf"
+    process "Frips"
+
+    [
+        [true,  'cutsites',         '0.285714', 'ATAC-seq counts the shifted cutsites'],
+        [true,  'read_ends',        '0.000000', 'ATAC-seq does not count the ends of the reads'],
+        [false, 'fragment_inside',  '0.285714', 'Single-end reads are extended to the fragment length'],
+        [false, 'fragment_outside', '0.000000', 'Single-end reads are not extended beyond the fragment length']
+    ].each { atacseq, peaks, expected, title ->
+
+        test(title) {
+
+            when {
+                params { outdir = "$outputDir" }
+                process {
+                    """
+                    input[0] = [[id: 'test', single_end: true], file("${projectDir}/tests/data/contigs.bam"), file("${projectDir}/tests/data/${peaks}.narrowPeak")]
+                    input[1] = ${atacseq}
+                    input[2] = 250
+                    """
+                }
+            }
+
+            then {
+                assert process.success
+                assert path(process.out.frips[0]).text == "test\t${expected}\n"
+            }
+
+        }
+
+    }
+
+}

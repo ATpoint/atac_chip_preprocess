@@ -1,0 +1,52 @@
+nextflow_process {
+
+    name "Filter"
+    script "modules/filter.nf"
+    process "Filter"
+
+    test("Default keeps only autosomes, X and Y") {
+
+        when {
+            params { outdir = "$outputDir" }
+            process {
+                """
+                input[0] = [[id: 'test', single_end: true], file("${projectDir}/tests/data/contigs.bam"), file("${projectDir}/tests/data/contigs.bam.bai")]
+                input[1] = 3332
+                input[2] = '^chr([0-9]+|X|Y)\$'
+                input[3] = 20
+                input[4] = ''
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            // 2 reads on chr1, 1 on chr10, 1 on chrX. Not on chrM, chrEBV and chr1_GL456210_random.
+            assert path(process.out.flagstat[0]).readLines()[0].startsWith("4 + 0 in total")
+        }
+
+    }
+
+    test("Stops if no chromosome matches") {
+
+        when {
+            params { outdir = "$outputDir" }
+            process {
+                """
+                input[0] = [[id: 'test', single_end: true], file("${projectDir}/tests/data/contigs.bam"), file("${projectDir}/tests/data/contigs.bam.bai")]
+                input[1] = 3332
+                input[2] = '^foo'
+                input[3] = 20
+                input[4] = ''
+                """
+            }
+        }
+
+        then {
+            assert process.failed
+            assert (process.stdout + process.stderr).join('\n').contains("No chromosome matches --chr_regex")
+        }
+
+    }
+
+}
