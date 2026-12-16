@@ -1,4 +1,5 @@
-// This process produces unscaled (that is non-normalized) bigwig tracks
+// Bigwig tracks, not normalized. These are only for visual inspection, scaling is better done later with the
+// scale factors from the differential analysis, see https://www.biostars.org/p/413626/#414440
 
 process Bigwigs {
 
@@ -6,58 +7,31 @@ process Bigwigs {
 
     label 'process_bigwigs'
 
-    errorStrategy 'finish'
-    
-    publishDir = [
-        path: params.outdir,
-        mode: params.publishmode,
-        saveAs: { filename -> filename.equals("versions.txt") || filename.equals("command_lines.txt") ? null : filename } 
-    ]
-
-    container params.container
-
     input:
-    tuple val(meta), path(data) // meta map and then either BAM or cutsites BED
+    tuple val(meta), path(data) // cutsites for ATAC-seq, else BAM
     path(chromsizes)
+    val(atacseq)
+    val(fragment_length)
 
     output:
     path("${meta.id}_extended_unscaled.bigwig"), emit: bigwig
-    tuple path("versions.txt"), path("command_lines.txt"), emit: versions
-    
+    tuple val(task.process), val('bedtools'), eval("bedtools --version | sed 's/bedtools v//'"), topic: versions
+    tuple val(task.process), val('bedGraphToBigWig'), eval("bedGraphToBigWig 2>&1 | sed -n 's/^bedGraphToBigWig v \\([0-9.]*\\).*/\\1/p' || true"), topic: versions
+
     script:
-    def pc = !params.atacseq & !meta.single_end ? '-pc' : ''
-    def fs = !params.atacseq & meta.single_end ? "-fs ${params.fragment_length}" : ''
+    // ATAC-seq: extend cutsites by 50bp to both sides
+    // Other:    use fragments for paired-end data, and extend reads to the fragment length for single-end data
+    def coverage = atacseq
+        ? "bedtools slop -b 50 -g $chromsizes -i $data | bedtools genomecov -bga -i - -g $chromsizes"
+        : "bedtools genomecov -bga -ibam $data ${meta.single_end ? "-fs $fragment_length" : '-pc'}"
+    """
+    export LC_ALL=C # bedGraphToBigWig needs this sort order
 
-    if(params.atacseq){
+    $coverage | sort -k1,1 -k2,2n --parallel $task.cpus > ${meta.id}.bedGraph
 
-        // For ATAC-seq first extend cutting sites to 100bp (smoothing), then make the pipelup
-        """
-        bedtools slop -b 50 -g $chromsizes -i $data | bedtools genomecov -bga -i - -g $chromsizes | sort -k1,1 -k2,2n --parallel $task.cpus > "${meta.id}_extended_unscaled.bedGraph"
+    bedGraphToBigWig ${meta.id}.bedGraph $chromsizes ${meta.id}_extended_unscaled.bigwig
 
-        bedGraphToBigWig "${meta.id}_extended_unscaled.bedGraph" $chromsizes "${meta.id}_extended_unscaled.bigwig"
-
-        echo ${task.process}:${meta.id} > command_lines.txt
-        cat .command.sh | grep -vE '^#!/bin|versions.txt\$|command_lines.txt\$|cat \\.command.sh' | sed 's/  */ /g' | awk NF >> command_lines.txt
-
-        echo 'bedGraphToBigWig:' \$(bedGraphToBigWig 2>&1 | head -n1 | cut -d " " -f3) > versions.txt
-        echo 'bedtools:' \$(bedtools --version | head -n 1 | cut -d " " -f2) >> versions.txt
-        """
-
-    } else {
-        
-        // For non ATAC-seq extend reads to fragments or use paired-end fragment size directly
-        """
-        bedtools genomecov -bga -ibam $data $pc $fs | sort -k1,1 -k2,2n --parallel $task.cpus > "${meta.id}_extended_unscaled.bedGraph"
-
-        bedGraphToBigWig "${meta.id}_extended_unscaled.bedGraph" $chromsizes "${meta.id}_extended_unscaled.bigwig"
-
-        echo ${task.process}:${meta.id} > command_lines.txt
-        cat .command.sh | grep -vE '^#!/bin|versions.txt\$|command_lines.txt\$|cat \\.command.sh' | sed 's/  */ /g' | awk NF >> command_lines.txt
-
-        echo 'bedGraphToBigWig:' \$(bedGraphToBigWig 2>&1 | head -n1 | cut -d " " -f3) > versions.txt
-        echo 'bedtools:' \$(bedtools --version | head -n 1 | cut -d " " -f2) >> versions.txt
-        """
-
-    }
+    rm ${meta.id}.bedGraph
+    """
 
 }

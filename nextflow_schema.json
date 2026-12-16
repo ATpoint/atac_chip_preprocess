@@ -1,0 +1,275 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/ATpoint/atac_chip_preprocess/main/nextflow_schema.json",
+    "title": "atac_chip_preprocess parameters",
+    "description": "Preprocessing of ATAC-seq and ChIP-seq data",
+    "type": "object",
+    "$defs": {
+        "input_options": {
+            "title": "Input options",
+            "type": "object",
+            "properties": {
+                "samplesheet": {
+                    "type": "string",
+                    "description": "Samplesheet with the columns sample, r1 and r2.",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.csv$"
+                },
+                "index": {
+                    "type": "string",
+                    "description": "Folder with the bowtie2 index.",
+                    "format": "directory-path",
+                    "exists": true
+                },
+                "atacseq": {
+                    "type": "boolean",
+                    "description": "Set to false for ChIP-seq and similar assays.",
+                    "default": true
+                },
+                "species": {
+                    "type": "string",
+                    "description": "Species, for the genome size of macs2 and the default blacklist.",
+                    "default": "mm",
+                    "enum": [
+                        "hs",
+                        "mm"
+                    ]
+                }
+            }
+        },
+        "alignment_options": {
+            "title": "Trimming and alignment options",
+            "type": "object",
+            "properties": {
+                "do_not_trim": {
+                    "type": "boolean",
+                    "description": "Skip adapter and quality trimming.",
+                    "default": false
+                },
+                "trim_additional": {
+                    "type": [
+                        "string",
+                        "boolean"
+                    ],
+                    "description": "Options for fastp. Use '' for none.",
+                    "default": "--dont_eval_duplication -z 6"
+                },
+                "align_additional": {
+                    "type": [
+                        "string",
+                        "boolean"
+                    ],
+                    "description": "Options for bowtie2. Use '' for none.",
+                    "default": "-X 2000 --very-sensitive"
+                },
+                "sort_additional": {
+                    "type": [
+                        "string",
+                        "boolean"
+                    ],
+                    "description": "Options for sambamba sort, except for threads and memory. Use '' for none.",
+                    "default": "-l 6"
+                }
+            }
+        },
+        "filter_options": {
+            "title": "Filtering options",
+            "type": "object",
+            "properties": {
+                "flag_remove": {
+                    "type": "integer",
+                    "description": "Remove alignments with any of these flags. Default: unmapped, not primary, duplicate, supplementary.",
+                    "default": 3332,
+                    "minimum": 0
+                },
+                "min_mapq": {
+                    "type": "integer",
+                    "description": "Minimum mapping quality.",
+                    "default": 20,
+                    "minimum": 0
+                },
+                "chr_regex": {
+                    "type": "string",
+                    "description": "Extended regular expression (grep -E) for the chromosomes to keep. Default: autosomes, X and Y.",
+                    "default": "^chr([0-9]+|X|Y)$"
+                },
+                "filter_additional": {
+                    "type": [
+                        "string",
+                        "boolean"
+                    ],
+                    "description": "Additional options for samtools view. Use '' for none.",
+                    "default": ""
+                }
+            }
+        },
+        "peak_options": {
+            "title": "Peak, FRiP and bigwig options",
+            "type": "object",
+            "properties": {
+                "macs_additional": {
+                    "type": [
+                        "string",
+                        "boolean"
+                    ],
+                    "description": "Options for macs2 callpeak, replaces the default. Default for ATAC-seq is --keep-dup=all --nomodel --extsize 100 --shift -50 --min-length 250, else --keep-dup=all. Use '' for none.",
+                    "default": ""
+                },
+                "filter_blacklist": {
+                    "type": "boolean",
+                    "description": "Remove peaks that overlap the blacklist.",
+                    "default": true
+                },
+                "blacklist": {
+                    "type": "string",
+                    "description": "BED file with the blacklist. Default is the blacklist for --species that comes with the pipeline.",
+                    "format": "file-path",
+                    "exists": true
+                },
+                "fragment_length": {
+                    "type": "integer",
+                    "description": "Fragment length for single-end data, not used for ATAC-seq.",
+                    "default": 250,
+                    "minimum": 1
+                }
+            }
+        },
+        "output_options": {
+            "title": "Output options",
+            "type": "object",
+            "properties": {
+                "outdir": {
+                    "type": "string",
+                    "description": "Folder for the results. Default is atac_chip_preprocess_results in the launch directory.",
+                    "format": "directory-path"
+                },
+                "publishmode": {
+                    "type": "string",
+                    "description": "How to publish the results.",
+                    "default": "copy",
+                    "enum": [
+                        "symlink",
+                        "rellink",
+                        "link",
+                        "copy",
+                        "copyNoFollow",
+                        "move"
+                    ]
+                },
+                "keep_merge": {
+                    "type": "boolean",
+                    "description": "Keep the merged fastq files.",
+                    "default": false
+                },
+                "keep_trim": {
+                    "type": "boolean",
+                    "description": "Keep the trimmed fastq files.",
+                    "default": false
+                },
+                "pipeline_dir": {
+                    "type": "string",
+                    "description": "Folder for software versions and the execution report. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "merge_dir": {
+                    "type": "string",
+                    "description": "Folder for the merged fastq files. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "fastqc_dir": {
+                    "type": "string",
+                    "description": "Folder for the FastQC results. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "multiqc_dir": {
+                    "type": "string",
+                    "description": "Folder for the MultiQC report. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "trim_dir": {
+                    "type": "string",
+                    "description": "Folder for the fastp reports and trimmed fastq files. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "align_dir": {
+                    "type": "string",
+                    "description": "Folder for the unfiltered alignments. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "filter_dir": {
+                    "type": "string",
+                    "description": "Folder for the filtered alignments. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "bed_dir": {
+                    "type": "string",
+                    "description": "Folder for the cutsites. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "peaks_dir": {
+                    "type": "string",
+                    "description": "Folder for the peaks. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "frip_dir": {
+                    "type": "string",
+                    "description": "Folder for the FRiPs. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "bigwig_dir": {
+                    "type": "string",
+                    "description": "Folder for the bigwigs. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "misc_dir": {
+                    "type": "string",
+                    "description": "Folder for chromosome sizes and insert sizes. Default is inside --outdir.",
+                    "format": "directory-path"
+                }
+            }
+        },
+        "software_options": {
+            "title": "Software options",
+            "type": "object",
+            "properties": {
+                "container": {
+                    "type": "string",
+                    "description": "Container image.",
+                    "default": "atpoint/atac_chip_preprocess:v1.2.0"
+                },
+                "environment": {
+                    "type": "string",
+                    "description": "Environment file for the conda profile. Default is environment.yml of the pipeline."
+                },
+                "help": {
+                    "type": [
+                        "boolean",
+                        "string"
+                    ],
+                    "description": "Show the help message."
+                }
+            }
+        }
+    },
+    "allOf": [
+        {
+            "$ref": "#/$defs/input_options"
+        },
+        {
+            "$ref": "#/$defs/alignment_options"
+        },
+        {
+            "$ref": "#/$defs/filter_options"
+        },
+        {
+            "$ref": "#/$defs/peak_options"
+        },
+        {
+            "$ref": "#/$defs/output_options"
+        },
+        {
+            "$ref": "#/$defs/software_options"
+        }
+    ]
+}

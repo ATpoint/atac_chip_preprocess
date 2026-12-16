@@ -1,52 +1,46 @@
-// This process reads a tuple with meta map and fastq files, runs alignment, duplicate marking, sorts the BAM file and creates a flagstat.
+// Alignment, duplicate marking and sorting
 
 process Align {
 
-    tag "${meta.id}"
+    tag "$meta.id"
 
     label 'process_align'
 
-    errorStrategy 'finish'
-    
-    publishDir = [
-        path: params.outdir,
-        mode: params.publishmode,
-        saveAs: { filename -> filename.equals("versions.txt") || filename.equals("command_lines.txt") ? null : filename } 
-    ]
-
-    container params.container
-
     input:
-    tuple val(meta), path(reads)
-    path(idx)     
+    tuple val(meta), path(reads, stageAs: '?/*')
+    path(index, stageAs: 'index')
+    val(align_args)
+    val(sort_args)
 
     output:
-    tuple val(meta), path("${meta.id}_raw.bam"), path("${meta.id}_raw.bam.bai"), emit: tuple_bam
-    tuple val(meta), path("${meta.id}_raw.flagstat"), emit: tuple_flagstat
-    tuple path("versions.txt"), path("command_lines.txt"), emit: versions
-    
+    tuple val(meta), path("${meta.id}_raw.bam"), path("${meta.id}_raw.bam.bai"), emit: bam
+    path("${meta.id}_raw.flagstat"), emit: flagstat
+    tuple val(task.process), val('bowtie2'), eval("bowtie2 --version | sed -n '1s/.*version //p'"), topic: versions
+    tuple val(task.process), val('samblaster'), eval("samblaster --version 2>&1 | sed 's/.*Version //'"), topic: versions
+    tuple val(task.process), val('sambamba'), eval("sambamba --version 2>&1 | sed -n 's/^sambamba \\([0-9.]*\\).*/\\1/p' | sort -u"), topic: versions
+    tuple val(task.process), val('samtools'), eval("samtools --version | sed -n '1s/samtools //p'"), topic: versions
+
     script:
-    def sambamba_memory = task.memory.toString().replaceAll(".GB", "G").replaceAll(".MB", "M")
-    def readin = !meta.single_end ? "-1 ${reads[0]} -2 ${reads[1]}" : "-U $reads"
+    def use_reads = meta.single_end ? "-U $reads" : "-1 ${reads[0]} -2 ${reads[1]}"
+    // sambamba needs some memory on top of what is used for sorting
+    def sort_memory = (task.memory.toMega() * 0.8).intValue()
     """
-    use_idx=\$(find ${idx}/ -name '*.bt2' | awk -F \".\" '{print \$1 | \"sort -u\"}')
+    # The index folder must contain exactly one index, the name of it can be anything
+    use_idx=\$(find -L index/ -name '*.rev.1.bt2*' ! -name '._*' | sed 's/\\.rev\\.1\\.bt2l*\$//')
+    if [[ -z "\$use_idx" || \$(wc -l <<< "\$use_idx") -ne 1 ]]; then
+        echo "The folder given by --index must contain exactly one bowtie2 index, found: \${use_idx:-none}" >&2
+        exit 1
+    fi
 
-    bowtie2 -x \${use_idx} $params.args --threads $task.cpus --rg-id ${meta.id} $readin \
-    | samblaster --quiet --ignoreUnmated \
+    bowtie2 -x "\$use_idx" $align_args --threads $task.cpus --rg-id ${meta.id} $use_reads \\
+    | samblaster --quiet --ignoreUnmated \\
     | samtools view -O bam,level=1 -@ 1 -o ${meta.id}_raw_unsorted.bam
-        
-    sambamba sort $params.args2 --tmpdir ./ -t $task.cpus -m $sambamba_memory -o ${meta.id}_raw.bam ${meta.id}_raw_unsorted.bam
-       
-    samtools flagstat -@ $task.cpus ${meta.id}_raw.bam > ${meta.id}_raw.flagstat
-        
-    echo ${task.process}:${meta.id} > command_lines.txt
-    cat .command.sh | grep -vE '^#!/bin|versions.txt\$|command_lines.txt\$|cat \\.command.sh' | sed 's/  */ /g' | awk NF >> command_lines.txt
 
-    echo 'bowtie2:' \$(bowtie2 --version | head -n1 | cut -d " " -f3) > versions.txt
-    echo 'sambamba:' \$(sambamba 2>&1 | head -n2 | awk NF | cut -d " " -f2) >> versions.txt
-    echo 'samblaster:' \$(samblaster -h 2>&1 | head -n1 | cut -d " " -f3) >> versions.txt
-    echo 'samtools:' \$(samtools --version 2>&1 | head -n 1 | cut -d " " -f2) >> versions.txt
+    sambamba sort $sort_args --tmpdir ./ -t $task.cpus -m ${sort_memory}M -o ${meta.id}_raw.bam ${meta.id}_raw_unsorted.bam
+
+    rm ${meta.id}_raw_unsorted.bam
+
+    samtools flagstat -@ $task.cpus ${meta.id}_raw.bam > ${meta.id}_raw.flagstat
     """
 
 }
-    

@@ -1,89 +1,57 @@
-// This process calculates Fraction Of Reads in Peaks
+// Fraction of reads in peaks
 
 process Frips {
 
-    tag "${meta.id}"
+    tag "$meta.id"
 
     label 'process_frips'
 
-    errorStrategy 'finish'
-    
-    publishDir = [
-        path: params.outdir,
-        mode: params.publishmode,
-        saveAs: { filename -> 
-                    (filename.equals("versions.txt") || 
-                     filename.equals("command_lines.txt") ||
-                     filename.contains("_frips.txt")) ? null : filename } 
-    ]
-
-    container params.container
-
     input:
-    tuple val(meta), path(data) // meta map is first element, second one is a map with bam first and peaks second
+    tuple val(meta), path(bam), path(peaks)
+    val(atacseq)
+    val(fragment_length)
 
     output:
-    tuple val(meta), path("${meta.id}_frips.txt"), emit: frips
-    tuple path("versions.txt"), path("command_lines.txt"), emit: versions
-    
+    path("${meta.id}_frips.txt"), emit: frips
+    path("${meta.id}.txt.summary"), emit: summary
+    tuple val(task.process), val('featureCounts'), eval("featureCounts -v 2>&1 | sed -n 's/^featureCounts v//p'"), topic: versions
+
     script:
-    def bam = data[0]
-    def peaks = data[1]
-    
-    // If ATAC-seq then count cutsites
-    args_atac_specific = params.atacseq ? '--read2pos 5 --readExtension3 4' : '' 
-    
-    // If non ATAC-seq and single-end extend reads to provided fragment length, default 250
-    args_single_specific = (!params.atacseq & meta.single_end & params.fragment_length != '') ? "--readExtension3 $params.fragment_length" : ""
-
-    // If paired-end then count fragments instead of reads
-    args_paired_specific = (!params.atacseq & !meta.single_end) ? "-p" : ""
-
+    // ATAC-seq:   count the same cutsites that are used for peak calling, see cutsites.nf
+    // Paired-end: count fragments. This needs subread < 2.0.2, newer versions need --countReadPairs in addition.
+    // Single-end: extend reads to the fragment length. --readExtension3 is the length that is added to the read.
+    def args = atacseq
+        ? '--readShiftType downstream --readShiftSize 4 --read2pos 5'
+        : (meta.single_end ? '--readExtension3 \$extension' : '-p')
     """
-    awk 'OFS="\\t" {print \$1":"\$2"-"\$3, \$1, \$2, \$3, "."}' $peaks > saf
+    # SAF is 1-based while the peaks are 0-based
+    awk 'BEGIN {FS = OFS = "\\t"} {print \$1":"\$2"-"\$3, \$1, \$2+1, \$3, "."}' $peaks > peaks.saf
 
-    featureCounts $args_atac_specific $args_single_specific $args_paired_specific -a saf -F SAF -T $task.cpus -o fc_out $bam
+    extension=\$(samtools view $bam | awk -v len=$fragment_length '{sum += length(\$10)} END {x = NR ? int(len - sum/NR + 0.5) : 0; print (x > 0 ? x : 0)}')
 
-    signal=\$(grep -w 'Assigned' fc_out.summary | cut -f2)
-    noise=\$(grep -w 'Unassigned_NoFeatures' fc_out.summary | cut -f2)
-    paste <(echo ${meta.id}) <(bc <<< "scale=6;\${signal}/(\${signal}+\${noise})") > ${meta.id}_frips.txt
+    featureCounts $args -a peaks.saf -F SAF -T $task.cpus -o ${meta.id}.txt $bam
 
-    echo ${task.process}:${meta.id} > command_lines.txt
-    cat .command.sh | grep -vE '^#!/bin|versions.txt\$|command_lines.txt\$|cat \\.command.sh' | sed 's/  */ /g' | awk NF >> command_lines.txt
-
-    echo 'bc:' \$(bc --version | head -n1 | cut -d " " -f2) > versions.txt
-    echo 'featureCounts:' \$(featureCounts 2>&1 | head -n2 | tail -n1 | cut -d " " -f2) >> versions.txt
+    awk -v id=${meta.id} 'BEGIN {FS = OFS = "\\t"}
+        \$1 == "Assigned" {signal = \$2}
+        \$1 == "Unassigned_NoFeatures" {noise = \$2}
+        END {total = signal + noise; printf "%s\\t%.6f\\n", id, (total > 0 ? signal / total : 0)}' ${meta.id}.txt.summary > ${meta.id}_frips.txt
     """
-    
+
 }
 
-// This process collects FRiPs per sample and merges them into a single file, sorted by decreasing FRiP
+// One table for all samples, sorted by decreasing FRiP
 
 process FripsCollect {
-
-    cpus 1
-    memory 100.MB
-    
-    publishDir = [
-        path: params.outdir,
-        mode: params.publishmode,
-        saveAs: { filename -> 
-                    (filename.equals("versions.txt") || 
-                     filename.equals("command_lines.txt")) ? null : filename } 
-                     
-    ]
-
-    container params.container
 
     input:
     path(frips)
 
     output:
     path("frips_all.txt")
-    
+
     script:
     """
-    cat $frips | sort -k2,2 -r > frips_all.txt
+    cat $frips | LC_ALL=C sort -k2,2gr -k1,1 > frips_all.txt
     """
 
-}  
+}

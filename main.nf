@@ -1,448 +1,285 @@
 #! /usr/bin/env nextflow
 
-nextflow.enable.dsl=2
+include { paramsHelp; paramsSummaryLog; samplesheetToList; validateParameters } from 'plugin/nf-schema'
+
+include { Align        } from './modules/align'
+include { Bigwigs      } from './modules/bigwigs'
+include { CatFastq     } from './modules/cat_fastq'
+include { Chromsizes   } from './modules/chromsizes'
+include { Cutsites     } from './modules/cutsites'
+include { Fastqc       } from './modules/fastqc'
+include { Filter       } from './modules/filter'
+include { Frips        } from './modules/frips'
+include { FripsCollect } from './modules/frips'
+include { Isizes       } from './modules/isizes'
+include { Multiqc      } from './modules/multiqc'
+include { Peaks        } from './modules/peaks'
+include { Trim         } from './modules/trim'
 
 //------------------------------------------------------------------------
-// Intro message
+// Parameters, see nextflow_schema.json for the documentation.
+// Those without default here get it from nextflow.config, because the
+// config itself needs them, for example to publish the results.
 //------------------------------------------------------------------------
 
-def longline="========================================================================================================================="
+params {
 
-ANSI_RESET   = "\u001B[0m"
-ANSI_RED     = "\u001B[31m"
-ANSI_GREEN   = "\u001B[32m"
-ANSI_YELLOW  = "\u001B[33m"
-DASHEDDOUBLE = "=".multiply(121)
-DASHEDSINGLE = "-".multiply(121)
-    
-// Function for printing consistent error messages:
-include{ ErrorMessenger } from './functions/validate_schema_params.nf'
+    help: Boolean = false
 
-// Date for intro message
-Date date = new Date()
-String datePart = date.format("yyyy-dd-MM -- ")
-String timePart = date.format("HH:mm:ss")
-def start_date = datePart + timePart
+    // input
+    samplesheet: String?
+    index: String?
+    atacseq: Boolean = true
+    species: String = 'mm'
 
-println ""
-println "\u001B[33m$longline"
-println ""
-println "Pipeline:          rnaseq_preprocess"
-println "GitHub:            https://github.com/ATpoint/rnaseq_preprocess"
-println "Revision:          $workflow.revision"
-println "Commit:            $workflow.commitId"
-println "Documentation:     https://github.com/ATpoint/rnaseq_preprocess/README.md"
-println "Author:            Alexander Toenges (@ATpoint)"
-println "Runname:           $workflow.runName"
-println "Profile:           $workflow.profile"
-if(workflow.containerEngine!=null) println "Container Engine:  $workflow.containerEngine"
-println "Command line:      $workflow.commandLine"
-println "Start:             $start_date"
-println ""
-println "$longline\u001B[0m"
+    // trimming and alignment
+    do_not_trim: Boolean = false
+    trim_additional: String = '--dont_eval_duplication -z 6'
+    align_additional: String = '-X 2000 --very-sensitive'
+    sort_additional: String = '-l 6'
 
-//------------------------------------------------------------------------
-// Validate input params via schema.nf
-//------------------------------------------------------------------------
+    // filtering
+    flag_remove: Integer = 3332
+    chr_regex: String = '^chr([0-9]+|X|Y)$'
+    min_mapq: Integer = 20
+    filter_additional: String = ''
 
-evaluate(new File("${baseDir}/functions/validate_schema_params.nf"))
+    // peaks, FRiPs and bigwigs
+    macs_additional: String = ''
+    filter_blacklist: Boolean = true
+    blacklist: String?
+    fragment_length: Integer = 250
 
-//------------------------------------------------------------------------
-// Load the modules and pass params
-//------------------------------------------------------------------------
-
-include{ ValidateSamplesheet } from './modules/validatesamplesheet'
-
-//------------------------------------------------------------------------
-
-include{ CatFastq } from './modules/cat_fastq' addParams(outdir: params.merge_dir, keep: params.keep_merge)
-
-//------------------------------------------------------------------------
-
-include{ Fastqc } from './modules/fastqc' addParams(outdir: params.fastqc_dir)
-
-//------------------------------------------------------------------------
-
-include{ Trim } from './modules/trim' addParams(outdir: params.trim_dir, args: params.trim_additional, keep: params.keep_trim)
-
-//------------------------------------------------------------------------
-
-include{ Align } from './modules/align' addParams(outdir: params.align_dir, args: params.align_additional, args2: params.sort_additional)
-
-//------------------------------------------------------------------------
-
-include{ Chromsizes } from './modules/chromsizes' addParams(outdir: params.misc_dir)
-
-//------------------------------------------------------------------------
-
-include{ Filter } from './modules/filter' addParams(outdir: params.filter_dir, args: params.filter_additional)
-
-//------------------------------------------------------------------------
-
-include{ Isizes } from './modules/isizes' addParams(outdir: params.misc_dir)
-
-//------------------------------------------------------------------------
-
-include{ Cutsites } from './modules/cutsites' addParams(outdir: params.bed_dir)
-
-//------------------------------------------------------------------------
-
-// If ATAC-seq => set default, if not ATAC-seq => set different defaults, or overwrite completely if the user uses --macs_additional
-args_peaks = params.macs_additional=='' ? (params.atacseq ? '--keep-dup=all --nomodel --extsize 100 --shift -50 --min-length 250' : '--keep-dup=all') : params.macs_additional
-
-include{ Peaks } from './modules/peaks' addParams(outdir: params.peaks_dir, args: args_peaks)
-
-//------------------------------------------------------------------------
-
-include{ Frips } from './modules/frips' addParams(outdir: params.frip_dir)
-
-//------------------------------------------------------------------------
-
-include{ FripsCollect } from './modules/frips' addParams(outdir: params.frip_dir)
-
-//------------------------------------------------------------------------
-
-include{ Bigwigs } from './modules/bigwigs' addParams(outdir: params.bigwig_dir)
-
-//------------------------------------------------------------------------
-
-include{ Multiqc } from './modules/multiqc' addParams(outdir: params.multiqc_dir)
-
-//------------------------------------------------------------------------
-
-include{ CommandLines } from './modules/commandline' addParams(outdir: params.pipeline_dir)                                                              
-
-//------------------------------------------------------------------------
-// Define workflows
-//------------------------------------------------------------------------
-
-workflow VALIDATESSAMPLESHEET {
-
-    take: 
-        samplesheet_unvalidated
-
-    main:
-        ValidateSamplesheet(samplesheet_unvalidated)
-
-    samplesheet = ValidateSamplesheet.out.samplesheet
-           .splitCsv(header:true)
-           .map {
-               
-                // Samplesheet allows Nextflow variables to be used, replace by absolute path
-                r1 = it['r1']
-                        .replaceAll('\\$baseDir|\\$\\{baseDir\\}', new String("${baseDir}/"))
-                        .replaceAll('\\$launchDir|\\$\\{launchDir\\}', new String("${launchDir}/"))
-                        .replaceAll('\\$projectDir|\\$\\{projectDir\\}', new String("${projectDir}/"))
-
-                rx = it['r2']
-                        .replaceAll('\\$baseDir|\\$\\{baseDir\\}', new String("${baseDir}/"))
-                        .replaceAll('\\$launchDir|\\$\\{launchDir\\}', new String("${launchDir}/"))
-                        .replaceAll('\\$projectDir|\\$\\{projectDir\\}', new String("${projectDir}/"))
-
-                r2 = rx.toString()=='' ? '.' : rx   
-
-                // Make sure fastq file paths exist
-                is_error = false
-
-                r1_file = file(r1).exists()           
-                if(!r1_file){
-                    ErrorMessenger("$r1 does not exist")
-                    is_error = true
-                }
-
-                if(r2!=".") { 
-                    r2_file = file(r2).exists()
-                    if(!r1_file){
-                        ErrorMessenger("$r2 does not exist") 
-                        is_error = true
-                    }
-                }
-
-                se = rx.toString()=='' ? true : false
-
-                // meta map inspired by nf-core
-                meta = [id:it['sample'], group:it['group'], single_end: se]     
-                reads = [r1: r1, r2: r2]      
-                counter = [1]
-
-                if(!is_error){
-                    return tuple(meta, reads, counter)
-                } else {
-                    return null
-                }
-                
-            }
-            .groupTuple(by:0)
-            .map{ meta, grouped_reads, counter -> [ meta, grouped_reads.flatten(), counter ] }
-            .map{ meta, grouped_reads, counter -> 
-
-                    if(meta.single_end){
-                        reads = grouped_reads['r1'].flatten()
-                    } else {
-                        reads = [grouped_reads['r1'].flatten(), grouped_reads['r2'].flatten()].flatten()
-                    }
-
-                    // counter is > 1 if a sample has more than one fastq file per read, requiring a merge
-                    // before actual fastq processing
-                    [meta, reads, counter.size()]
-
-            }
-
-    emit:
-        samplesheet = samplesheet
-        versions = ValidateSamplesheet.out.versions
+    // defaults in nextflow.config
+    outdir: String
+    publishmode: String
+    container: String
+    environment: String
+    pipeline_dir: String
+    merge_dir: String
+    keep_merge: Boolean
+    fastqc_dir: String
+    multiqc_dir: String
+    trim_dir: String
+    keep_trim: Boolean
+    align_dir: String
+    filter_dir: String
+    bed_dir: String
+    peaks_dir: String
+    frip_dir: String
+    bigwig_dir: String
+    misc_dir: String
 
 }
 
-// THE MAIN WORKFLOW
+//------------------------------------------------------------------------
+// Helper functions
+//------------------------------------------------------------------------
+
+// Stop if a required parameter is missing
+def checkRequiredParams(args) {
+
+    def missing = ['samplesheet', 'index'].findAll { name -> !args[name] }
+    if (missing) {
+        error("Missing required parameter(s): ${missing.collect { name -> "--${name}" }.join(', ')}")
+    }
+
+}
+
+// Nextflow turns an empty value on the command line, such as --trim_additional '', into 'true'
+def toolOptions(value) {
+    return value == 'true' ? '' : value
+}
+
+// Options for macs2, either from the user or the default for the assay
+def macsOptions(value, atacseq) {
+
+    def options = toolOptions(value)
+    if (options) {
+        return options
+    }
+
+    return atacseq ? '--keep-dup=all --nomodel --extsize 100 --shift -50 --min-length 250' : '--keep-dup=all'
+
+}
+
+// Blacklist to filter the peaks, either from the user or the default for species and assay. Empty list if not used.
+def blacklistFile(args) {
+
+    if (!args.filter_blacklist) {
+        return []
+    }
+
+    if (args.blacklist) {
+        return file(args.blacklist, checkIfExists: true)
+    }
+
+    def blacklists = args.atacseq
+        ? [hs: 'hg38/hg38_combined_blacklist_v2.bed', mm: 'mm10/mm10_combined_blacklist.bed']
+        : [hs: 'hg38/hg38_encode_blacklist_v2.bed', mm: 'mm10/mm10_encode_blacklist_v2.bed']
+
+    return file("${projectDir}/assets/${blacklists[args.species]}", checkIfExists: true)
+
+}
+
+// The samplesheet may contain $baseDir, $projectDir and $launchDir. Stops if the file does not exist.
+def resolveFastq(path) {
+
+    def resolved = path.toString()
+        .replaceAll(/\$(baseDir|\{baseDir\}|projectDir|\{projectDir\})/, projectDir.toString())
+        .replaceAll(/\$(launchDir|\{launchDir\})/, launchDir.toString())
+
+    return file(resolved, checkIfExists: true)
+
+}
+
+// Combine all rows of a sample to [meta, r1, r2], r1 and r2 being lists with one file per technical replicate.
+// Checks what a JSON schema cannot express, which is the consistency between the rows of a sample.
+def groupSamples(rows) {
+
+    def samples = rows
+        .collect { sample, r1, r2 -> [sample: sample.toString(), r1: r1, r2: r2 ?: null] }
+        .groupBy { row -> row.sample }
+
+    def errors = []
+    samples.each { id, reps ->
+        def r1 = reps.collect { row -> row.r1 }
+        def r2 = reps.findAll { row -> row.r2 }.collect { row -> row.r2 }
+        if (r2 && r2.size() != r1.size()) {
+            errors << "Sample ${id} has a mix of single-end and paired-end files"
+        }
+        if ((r1 + r2).toUnique().size() != (r1 + r2).size()) {
+            errors << "Sample ${id} has duplicated fastq files"
+        }
+    }
+    if (errors) {
+        error("Validation of the samplesheet failed:\n- ${errors.join('\n- ')}")
+    }
+
+    return samples.collect { id, reps ->
+        def r1 = reps.collect { row -> resolveFastq(row.r1) }
+        def r2 = reps.findAll { row -> row.r2 }.collect { row -> resolveFastq(row.r2) }
+        [[id: id, single_end: r2.isEmpty()], r1, r2]
+    }
+
+}
+
+//------------------------------------------------------------------------
+// Workflow
+//------------------------------------------------------------------------
 
 workflow {
 
-   // ----------------------------------------------------------------------------------------
-   // Validate the provided samplesheet and merge fastq if necessary
-   // ----------------------------------------------------------------------------------------
+    main:
 
-    sx = file(params.samplesheet, checkIfExists: true)
-        
-    VALIDATESSAMPLESHEET(params.samplesheet)
-    validatesamplesheet_versions = VALIDATESSAMPLESHEET.out.versions
+    if (params.help) {
+        log.info(paramsHelp())
+        exit(0)
+    }
 
-    // Samples with > 1 fastq per read
-    VALIDATESSAMPLESHEET.out.samplesheet
-    .map {meta, reads, counter -> 
-        
-        if(counter>1) [meta, reads]
- 
-    }.set { ch_needMerge }
+    validateParameters()
+    checkRequiredParams(params)
+    log.info(paramsSummaryLog())
 
-    CatFastq(ch_needMerge)
-    ch_merged = CatFastq.out.fastq_tuple
-    cat_versions = CatFastq.out.versions  
+    // Samples with more than one fastq file per read are merged first
+    ch_samples = channel
+        .fromList(groupSamples(samplesheetToList(params.samplesheet, "${projectDir}/assets/schema_samplesheet.json")))
+        .branch { _meta, r1, _r2 ->
+            merge: r1.size() > 1
+            single: true
+        }
 
-    // Samples with 1 fastq per read
-    VALIDATESSAMPLESHEET.out.samplesheet
-       .map {meta, reads, counter -> 
-            
-            if(counter==1) [meta, reads]
+    CatFastq(ch_samples.merge)
 
-        }.set { ch_noMerge }
-
-    // This channel is now [meta, reads] and can go in all downstream processes that require fastq
-    ch_fastq = ch_noMerge.concat(ch_merged)
-
-    // ----------------------------------------------------------------------------------------
-    // FastQC
-    // ----------------------------------------------------------------------------------------
+    // From here on it is always [meta, reads]
+    ch_fastq = ch_samples.single
+        .map { meta, r1, r2 -> [meta, r1 + r2] }
+        .mix(CatFastq.out.fastq)
 
     Fastqc(ch_fastq)
-    fastqc_versions = Fastqc.out.versions
-    fastqc_for_multiqc = Fastqc.out.zip
+    ch_multiqc = Fastqc.out.zip
 
-    // ----------------------------------------------------------------------------------------
-    // Trim (or not)
-    // ----------------------------------------------------------------------------------------
-
-    if(!params.do_not_trim){
-
-        Trim(ch_fastq)
-        trim_versions = Trim.out.versions
-        ch_for_align = Trim.out.tuple_trimmed
-        trim_for_multiqc = Trim.out.json
-    
-    } else {
-
-        trim_versions = Channel.empty()
-        ch_for_align = ch_fastq
-        trim_for_multiqc = Channel.empty()
-
-    }
-    
-    // ----------------------------------------------------------------------------------------
-    // Align, mark dulicates, sort
-    // ----------------------------------------------------------------------------------------
-
-    Align(ch_for_align, params.index)
-    align_versions = Align.out.versions
-    align_for_multiqc = Align.out.tuple_flagstat.map {it[1]}
-
-    // ----------------------------------------------------------------------------------------
-    // Chromsizes
-    // ----------------------------------------------------------------------------------------
-
-    // This sort makes the channel order deterministic as channel order itself is unsorted/random
-    // and hence a simple first() would result in different files to fetch chromsizes from so
-    // a -resume would still cause rerun of that process and as such all downstream processes
-    // that depend on the chromsizes output
-    x1 = Align.out.tuple_bam.map { it[1].getName() }.toSortedList().flatMap().first().map{[it]}
-    x2 = Align.out.tuple_bam.map { [it[1].getName(), it[1]] }
-                        
-    ch_for_chromsizes = x1.cross(x2).map{it[1][1]}                     
-                        
-    Chromsizes(ch_for_chromsizes)
-    chromsizes_versions = Chromsizes.out.versions
-    
-    // ----------------------------------------------------------------------------------------
-    // Filtering of alignments
-    // ----------------------------------------------------------------------------------------
-
-    // Get the default filtering flags if the user does not provide explicit ones
-    // remove unmapped, not primary, duplicate or supplementary, default is 3332
-    Filter(Align.out.tuple_bam, params.flag_remove, params.chr_regex)
-    filter_versions = Filter.out.versions
-    filter_for_multiqc = Filter.out.tuple_flagstat.map {it[1]}
-
-    // ----------------------------------------------------------------------------------------
-    // Extraction of cutsites for ATAC-seq data
-    // ----------------------------------------------------------------------------------------
-
-    // Get 5' end of alignments, shifted by -4/+5 to get transposome insertion position
-    if(params.atacseq){
-
-        Cutsites(Filter.out.tuple_bam)
-        cutsites_versions = Cutsites.out.versions
-
-        input_peak_calling = Cutsites.out.tuple_cutsites
-
-    } else {
-
-        cutsites_versions = Channel.empty()
-        input_peak_calling = Filter.out.tuple_bam.map { [meta: it[0], reads: it[1]] }
-
+    if (!params.do_not_trim) {
+        Trim(ch_fastq, toolOptions(params.trim_additional))
+        ch_fastq = Trim.out.fastq
+        ch_multiqc = ch_multiqc.mix(Trim.out.json)
     }
 
-    // ----------------------------------------------------------------------------------------
-    // Insert sizes for paired-end data
-    // ----------------------------------------------------------------------------------------
+    // Align, mark duplicates, sort
+    Align(ch_fastq, file(params.index, checkIfExists: true), toolOptions(params.align_additional), toolOptions(params.sort_additional))
 
-    ch_for_isizes = Filter.out.tuple_bam.map { if(!it[0].single_end) return it }
-    Isizes(ch_for_isizes)
-    isizes_version = Isizes.out.versions
-    isizes_for_multiqc = Isizes.out.isizes
+    // All files have the same chromosome sizes. Always use the first file by name, so that -resume works.
+    Chromsizes(
+        Align.out.bam
+            .map { _meta, bam, _bai -> bam }
+            .toSortedList { a, b -> a.name <=> b.name }
+            .filter { bams -> !bams.isEmpty() }
+            .map { bams -> bams.first() }
+            .first()
+    )
 
-    // ----------------------------------------------------------------------------------------
-    // Peak calling and filtering against blacklist
-    // ----------------------------------------------------------------------------------------
-    
-    // Decide for blacklist based on species string
-    if(params.filter_blacklist){
+    Filter(Align.out.bam, params.flag_remove, params.chr_regex, params.min_mapq, toolOptions(params.filter_additional))
 
-        if(params.atacseq){
-            if(params.species=="hs") {
-                blacklist = Channel.fromPath("$baseDir/assets/hg38/hg38_combined_blacklist_v2.bed")
-            }
-            if(params.species=="mm") {
-                blacklist = Channel.fromPath("$baseDir/assets/mm10/mm10_combined_blacklist.bed")
-            }
-        }
+    Isizes(Filter.out.bam.filter { meta, _bam, _bai -> !meta.single_end })
 
-        if(!params.atacseq){
-            if(params.species=="hs") {
-                blacklist = Channel.fromPath("$baseDir/assets/hg38/hg38_encode_blacklist_v2.bed")
-            }
-            if(params.species=="mm") {
-                blacklist = Channel.fromPath("$baseDir/assets/mm10/mm10_encode_blacklist_v2.bed")
-            }
-        }
-
+    // ATAC-seq uses the cutsites for peaks and bigwigs, everything else uses the alignments
+    if (params.atacseq) {
+        Cutsites(Filter.out.bam)
+        ch_signal = Cutsites.out.cutsites
     } else {
-        blacklist = "."
+        ch_signal = Filter.out.bam.map { meta, bam, _bai -> [meta, bam] }
     }
 
-    Peaks(input_peak_calling, blacklist.collect())
-    peaks_versions = Peaks.out.versions
-    //peaks_for_multiqc = Peaks.out.xls
+    Peaks(ch_signal, blacklistFile(params), params.species, params.atacseq, macsOptions(params.macs_additional, params.atacseq))
 
-    // ----------------------------------------------------------------------------------------
-    // FRiP calculation
-    // ----------------------------------------------------------------------------------------
+    // FRiPs can only be calculated for samples with peaks, the others are written to a file
+    ch_peaks = Peaks.out.peaks.branch { _meta, peaks ->
+        found: peaks.size() > 0
+        none: true
+    }
 
-    // Make sure that only samples that produced any peaks are submitted to this process
-    tmp_bam   = Filter.out.tuple_bam.map { [it[0], it[1]] }
-    
-    tmp_peaks = Peaks.out.tuple_peaks.map { meta, peaks, summits -> 
-                    
-                    lns = peaks.countLines()
-                    if(lns>0){
-                        return [meta, peaks]
-                    } else return null
-                }
+    ch_peaks.none
+        .map { meta, _peaks -> meta.id }
+        .collectFile(name: 'no_peaks.txt', storeDir: params.peaks_dir, newLine: true, sort: true)
 
-    ch_for_frip = tmp_bam.concat(tmp_peaks)
-                  .groupTuple(by:0, remainder: false)
-                  .map {if(it[1][1]!=null) return it}
+    Frips(
+        Filter.out.bam.map { meta, bam, _bai -> [meta, bam] }.join(ch_peaks.found),
+        params.atacseq,
+        params.fragment_length
+    )
 
-    // This writes sample names with no peaks to a file in params.peaks_dir
-    no_peaks_file = file("${params.peaks_dir}/no_peaks.txt")
-    if(no_peaks_file.exists()) no_peaks_file.delete()
-    no_peaks = tmp_bam.concat(tmp_peaks)
-               .groupTuple(by:0, remainder: false)
-               .map { if(it[1][1]==null) no_peaks_file.append("${it[0].id}\n") }                    
-    
-    // Samples that produced peaks now go into the FRiP calculation process
-    Frips(ch_for_frip)
+    FripsCollect(Frips.out.frips.collect())
 
-    FripsCollect(Frips.out.frips.map {it[1]}.collect())
-    
-    frips_versions = Frips.out.versions
+    Bigwigs(ch_signal, Chromsizes.out.chromsizes, params.atacseq, params.fragment_length)
 
-    // ----------------------------------------------------------------------------------------
-    // Bigwig creation
-    // ----------------------------------------------------------------------------------------
+    // Every process sends its software versions to the topic 'versions'. Here they are formatted as YAML.
+    ch_versions = channel.topic('versions')
+        .map { process, tool, version -> [process.tokenize(':').last(), "  ${tool}: '${version}'"] }
+        .unique()
+        .groupTuple()
+        .map { process, tools -> "${process}:\n${tools.sort().join('\n')}" }
+        .mix(channel.of("Workflow:\n  Nextflow: '${workflow.nextflow.version}'\n  atac_chip_preprocess: '${workflow.manifest.version}'"))
 
-    // Create browser tracks for visual inspection of the data -- without normalization
-    // as we later (manually as it is hard to automate that) scale the tracks using the
-    // scale factors from the differential analysis, not per-million,
-    // here is why: https://www.biostars.org/p/413626/#414440
+    // MultiQC recognises the versions by the file name
+    ch_versions_file = ch_versions.collectFile(name: 'software_mqc_versions.yml', newLine: true, sort: true)
 
-    ch_for_bigwigs = params.atacseq ? Cutsites.out.tuple_cutsites : Filter.out.tuple_bam.map { 
-                                                                        [it[0], it[1]]
-                                                                    }
-    Bigwigs(ch_for_bigwigs, Chromsizes.out.chromsizes.collect())
-    bigwigs_versions = Bigwigs.out.versions
+    // MultiQC must not write into the topic as it waits for the topic to be complete
+    Multiqc(
+        ch_multiqc
+            .mix(Align.out.flagstat, Filter.out.flagstat, Isizes.out.isizes, Frips.out.summary, ch_versions_file)
+            .collect()
+    )
 
-    // ----------------------------------------------------------------------------------------
-    // MultiQC
-    // ----------------------------------------------------------------------------------------
+    ch_versions
+        .mix(Multiqc.out.version.map { version -> "Multiqc:\n  multiqc: '${version}'" })
+        .collectFile(name: 'software_versions.yml', storeDir: params.pipeline_dir, newLine: true, sort: true)
 
-    Multiqc(fastqc_for_multiqc.concat(trim_for_multiqc, align_for_multiqc, filter_for_multiqc, 
-            isizes_for_multiqc).collect()) 
-    multiqc_versions = Multiqc.out.versions
+    onComplete:
 
-    // ----------------------------------------------------------------------------------------
-    // Command lines and software versions
-    // ----------------------------------------------------------------------------------------
-    
-    x_commands = validatesamplesheet_versions.concat(cat_versions, fastqc_versions, trim_versions, align_versions, 
-                                                     chromsizes_versions, bigwigs_versions,
-                                                     filter_versions, cutsites_versions,
-                                                     peaks_versions, frips_versions,
-                                                     isizes_version, multiqc_versions)
-                 .map {it [1]}.flatten().collect()
+    if (workflow.success) {
+        log.info("Pipeline completed! Results are in: ${params.outdir}")
+    } else {
+        log.error("Pipeline FAILED! See the error message above and .nextflow.log")
+    }
 
-    x_versions = validatesamplesheet_versions
-                 .concat(cat_versions, align_versions, fastqc_versions, trim_versions, chromsizes_versions, 
-                         filter_versions, bigwigs_versions, cutsites_versions,
-                         peaks_versions, frips_versions, isizes_version, multiqc_versions)
-                 .map {it [0]}
-                 .flatten()
-                 .collect()
-
-    CommandLines(x_commands, x_versions)
-
-}
-
-def od = params.outdir
-workflow.onComplete {
-    Date date2 = new Date()
-    String datePart2 = date2.format("yyyy-dd-MM -- ")
-    String timePart2 = date2.format("HH:mm:ss")
-    def end_date = datePart2 + timePart2
-    println ""
-    println "\u001B[33m$longline"
-    println "Pipeline completed!"
-    println "End: $end_date"
-    println "Results are in:"
-    println od
-    println "$longline\u001B[0m"
-    println ""
 }
