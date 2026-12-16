@@ -8,6 +8,11 @@ on:
       - '**.md'
       - '*.ignore'
       - LICENSE
+      # See container.yml for changes of the container
+      - Dockerfile
+      - environment.yml
+      - .github/workflows/container.yml
+      - .github/scripts/**
 
   workflow_dispatch:
 
@@ -24,11 +29,6 @@ jobs:
       fail-fast: false
       matrix:
         nextflow: ['26.04.0', '26.10.8']
-        container: ['released']
-        include:
-          # Test the image from the current Dockerfile, before it is pushed to Docker Hub
-          - nextflow: '26.10.8'
-            container: 'Dockerfile'
 
     env:
       NXF_VER: ${{ matrix.nextflow }}
@@ -49,14 +49,6 @@ jobs:
 
       - name: Lint
         run: nextflow lint .
-
-      # The local image gets the name from the config, so that the pipeline uses it
-      - name: Build container
-        if: matrix.container == 'Dockerfile'
-        run: |
-          container=$(sed -n "s/^ *container *= '\(.*\)'/\1/p" nextflow.config)
-          docker build -t "$container" .
-          docker images
 
       - name: Install nf-test
         run: |

@@ -29,7 +29,7 @@ Sample names must not be plain numbers and must only contain letters, digits and
 - the command lines of all tasks are now in the Nextflow report `pipeline_info/execution_report.html` (was `command_lines.txt`)
 - FRiPs are now part of the MultiQC report (as featureCounts)
 - resources and publishing moved to `configs/`, new profiles `podman` and `conda`
-- new Dockerfile based on micromamba with pinned versions, for the next container version
+- new container based on micromamba with pinned versions, built, tested and pushed by a GitHub action
 - tests with `nf-test`, CI commits example output to `misc/`
 - removed `--min_nf_version`, the minimum version is in the manifest
 - added MIT license
