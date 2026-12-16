@@ -1,0 +1,33 @@
+Align:
+  bowtie2: '2.5.0'
+  sambamba: '0.8.2'
+  samblaster: '0.1.26'
+  samtools: '1.16.1'
+Bigwigs:
+  bedGraphToBigWig: '4'
+  bedtools: '2.30.0'
+CatFastq:
+  cat: '8.30'
+Chromsizes:
+  samtools: '1.16.1'
+Cutsites:
+  bedtools: '2.30.0'
+  bgzip: '1.16'
+Fastqc:
+  fastqc: '0.11.9'
+Filter:
+  samtools: '1.16.1'
+Frips:
+  featureCounts: '2.0.1'
+Isizes:
+  picard: '2.27.4-SNAPSHOT'
+Multiqc:
+  multiqc: '1.13'
+Peaks:
+  bedtools: '2.30.0'
+  macs2: '2.2.7.1'
+Trim:
+  fastp: '0.23.2'
+Workflow:
+  Nextflow: '26.10.8'
+  atac_chip_preprocess: '3.0'
