@@ -1,0 +1,203 @@
+nextflow_pipeline {
+
+    name "atac_chip_preprocess"
+    script "main.nf"
+
+    test("ATAC-seq") {
+
+        when {
+            params {
+                outdir      = "$outputDir"
+                samplesheet = "$projectDir/test/samplesheet.csv"
+                index       = "$projectDir/test/example_index"
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            // Reference values are from the version before 3.0
+            def peaks = [sample1: 7, sample2: 7, sample3: 3]
+            peaks.each { sample, n ->
+                def narrowpeak = path("$outputDir/peaks/${sample}_peaks.narrowPeak").readLines()
+                def summits = path("$outputDir/peaks/${sample}_peaks.bed").readLines()
+                assert narrowpeak.size() == n
+                assert narrowpeak.collect { line -> line.split('\t')[3] } == summits.collect { line -> line.split('\t')[3] }
+            }
+            assert path("$outputDir/bed_files/sample1_cutsites.bed.gz").linesGzip.size() == 1666
+            assert path("$outputDir/frips/frips_all.txt").text == "sample1\t0.611645\nsample2\t0.611645\nsample3\t0.380261\n"
+            assert path("$outputDir/misc/chromsizes.txt").readLines().size() == 1
+
+            // Insert sizes only exist for paired-end data
+            assert path("$outputDir/misc/sample1_isizes.txt").exists()
+            assert !path("$outputDir/misc/sample3_isizes.txt").exists()
+
+            ['sample1', 'sample2', 'sample3'].each { sample ->
+                assert path("$outputDir/bigwig/${sample}_extended_unscaled.bigwig").exists()
+            }
+            assert path("$outputDir/multiqc/multiqc_report.html").exists()
+            assert path("$outputDir/pipeline_info/execution_report.html").exists()
+            def versions = path("$outputDir/pipeline_info/software_versions.yml").yaml
+            assert versions.Align.bowtie2 == '2.5.0'
+            assert versions.Frips.featureCounts == '2.0.1'
+
+            // fastq files are only kept on request, the fastp report always
+            assert path("$outputDir/fastq_trimmed/sample1_fastp.html").exists()
+            assert !path("$outputDir/fastq_trimmed/sample1_trimmed_R1.fq.gz").exists()
+            assert !path("$outputDir/fastq_merged").exists()
+        }
+
+    }
+
+    test("ChIP-seq") {
+
+        when {
+            params {
+                outdir          = "$outputDir"
+                samplesheet     = "$projectDir/test/samplesheet.csv"
+                index           = "$projectDir/test/example_index"
+                atacseq         = false
+                macs_additional = '--keep-dup=all --nomodel --extsize 150'
+                keep_merge      = true
+                keep_trim       = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            // Paired-end samples are the same as in the version before 3.0. The single-end sample is not,
+            // as reads were extended by and not to the fragment length.
+            assert path("$outputDir/frips/frips_all.txt").text == "sample1\t0.869305\nsample2\t0.869305\nsample3\t0.746009\n"
+            assert !path("$outputDir/bed_files").exists()
+            assert path("$outputDir/fastq_trimmed/sample3_trimmed.fq.gz").exists()
+            assert path("$outputDir/fastq_merged/sample1_merged_R2.fq.gz").exists()
+        }
+
+    }
+
+    test("Without blacklist") {
+
+        when {
+            params {
+                outdir           = "$outputDir"
+                samplesheet      = "$projectDir/test/samplesheet.csv"
+                index            = "$projectDir/test/example_index"
+                filter_blacklist = false
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/peaks/sample1_peaks.narrowPeak").readLines().size() == 7
+            assert path("$outputDir/peaks/sample1_peaks.bed").readLines().size() == 7
+        }
+
+    }
+
+    test("Custom blacklist that overlaps a peak but not the summit") {
+
+        when {
+            params {
+                outdir      = "$outputDir"
+                samplesheet = "$projectDir/test/samplesheet.csv"
+                index       = "$projectDir/test/example_index"
+                blacklist   = "$projectDir/tests/data/blacklist_peak1.bed"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/peaks/sample1_peaks.narrowPeak").readLines().size() == 6
+            assert path("$outputDir/peaks/sample1_peaks.bed").readLines().size() == 6
+        }
+
+    }
+
+    test("Samples without peaks") {
+
+        when {
+            params {
+                outdir      = "$outputDir"
+                samplesheet = "$projectDir/test/samplesheet.csv"
+                index       = "$projectDir/test/example_index"
+                blacklist   = "$projectDir/tests/data/blacklist_chr1.bed"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/peaks/no_peaks.txt").readLines() == ['sample1', 'sample2', 'sample3']
+            assert path("$outputDir/multiqc/multiqc_report.html").exists()
+        }
+
+    }
+
+    test("Samples can have identical file names, without trimming") {
+
+        when {
+            params {
+                outdir      = "$outputDir"
+                samplesheet = "$projectDir/tests/samplesheets/same_filenames.csv"
+                index       = "$projectDir/test/example_index"
+                do_not_trim = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            ['sampleA', 'sampleB'].each { sample ->
+                assert path("$outputDir/fastqc/${sample}_R1_fastqc.html").exists()
+                assert path("$outputDir/alignments_filtered/${sample}_filtered.bam").exists()
+            }
+            assert !path("$outputDir/fastq_trimmed").exists()
+        }
+
+    }
+
+    test("Stops if a required parameter is missing") {
+
+        when {
+            params {
+                outdir      = "$outputDir"
+                samplesheet = "$projectDir/test/samplesheet.csv"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).join('\n').contains("--index")
+        }
+
+    }
+
+    // Every faulty samplesheet must stop the pipeline before the first process starts
+    [
+        missing_r1:       "does_not_exist_1.fastq.gz",
+        missing_r2:       "does_not_exist_2.fastq.gz",
+        mixed_layout:     "mix of single-end and paired-end",
+        duplicated_fastq: "duplicated fastq files",
+        numeric_sample:   "must not be a number",
+        invalid_sample:   "must only contain letters"
+    ].each { sheet, message ->
+
+        test("Stops if samplesheet has: ${sheet}") {
+
+            when {
+                params {
+                    outdir      = "$outputDir"
+                    samplesheet = "$projectDir/tests/samplesheets/${sheet}.csv"
+                    index       = "$projectDir/test/example_index"
+                }
+            }
+
+            then {
+                assert workflow.failed
+                assert workflow.trace.tasks().size() == 0
+                assert (workflow.stdout + workflow.stderr).join('\n').contains(message)
+            }
+
+        }
+
+    }
+
+}

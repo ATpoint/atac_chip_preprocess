@@ -1,0 +1,2 @@
+sample,r1,r2
+s1,$projectDir/test/sample1_1.fastq.gz,$projectDir/test/does_not_exist_2.fastq.gz
